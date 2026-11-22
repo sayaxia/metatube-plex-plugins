@@ -19,7 +19,7 @@
 开工提醒：
 
 - 线上代码与 HEAD 已一致；动手前先 `git diff` / 跑一次 §5，确认没有反向差异或工作区残留。
-- 判断线上版本的**唯一方法**是比对文件内容：`python C:/Script/metatube/_tools/compare_bundle.py`
+- 判断线上版本的**唯一方法**是比对文件内容：`python C:/Script/metatube/metatube-win/compare_bundle.py`
   （归一化行尾后逐文件 SHA-256，输出 NAS / HEAD / 工作区三列）。线上 bundle 根目录的
   `VERSION`（内容 `v2026.1107.1841.0-61d83ea`）和 `LICENSE` 是 11-07 整包安装的遗留标记，
   **不代表当前线上版本**。
@@ -85,7 +85,7 @@ Plex 影视元数据代理插件（`MetaTube.bundle`），从 MetaTube 服务端
 ```
 metatube-server-ltx/     本仓库（服务端）
 metatube-plex-plugins/   Plex 插件仓库（姊妹项目）
-_tools/                  build-win.sh 构建脚本、metatube-win/ exe 运行时、_subrule/ 离线回归测试
+metatube-win/            build-win.sh 构建脚本、两个 exe 与运行时数据（panel.json/data/）、_subrule/ 离线回归测试
 temp/                    临时目录：排障/试运行产生的脚本、dump、截图全放这里（不放仓库内）
 ```
 
@@ -137,19 +137,19 @@ python -m py_compile MetaTube.bundle/Contents/Code/*.py
 python scripts/check_plex_sandbox.py            # 另可用 --self-test 自检
 
 # 角标 / 字幕 / 翻译三层保底 回归测试（不依赖 Plex、不联网）
-python C:/Script/metatube/_tools/_subrule/test_badge_rule.py         # 75 项，含静态扫描
-python C:/Script/metatube/_tools/_subrule/test_translation_rule.py   # L1/L2/L3 共 30 项
-python C:/Script/metatube/_tools/_subrule/test_subtitle_rule.py
+python C:/Script/metatube/metatube-win/_subrule/test_badge_rule.py         # 75 项，含静态扫描
+python C:/Script/metatube/metatube-win/_subrule/test_translation_rule.py   # L1/L2/L3 共 30 项
+python C:/Script/metatube/metatube-win/_subrule/test_subtitle_rule.py
 
 # 线上（NAS）与本地 HEAD 内容比对：归一化行尾后逐文件 SHA-256，输出 NAS / HEAD / 工作区三列
-python C:/Script/metatube/_tools/compare_bundle.py
+python C:/Script/metatube/metatube-win/compare_bundle.py
 ```
 
-`_subrule/` 在 `C:/Script/metatube/_tools/_subrule`（不在仓库内），是这三个 bundle 逻辑的离线回归测试。
+`_subrule/` 在 `C:/Script/metatube/metatube-win/_subrule`（不在仓库内），是这三个 bundle 逻辑的离线回归测试。
 改了角标/翻译规则却不动测试，等于没改。
 
 **push 前另清一遍 `C:/Script/metatube/temp/`**：排障脚本、日志 dump、截图、一次性验证产物只放那里，
-过期即删；确认要长期保留的再挪进仓库（脚本进 `scripts/`、回归用例进 `_tools/_subrule`）。
+过期即删；确认要长期保留的再挪进仓库（脚本进 `scripts/`、回归用例进 `metatube-win/_subrule`）。
 
 ---
 

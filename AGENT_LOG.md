@@ -297,3 +297,12 @@
     （已记进 AGENTS §8，需要刷完重跑 `plex-badge-refresh`）。
 - 部署：NAS 覆盖 `__init__.py`/`translator.py`（备份 `.bak.20261117_0136xx`），
   字节不变重写 `Contents/Info.plist` 触发重载后验证。
+
+## 2026-11-22 17:50 · WorkBuddy · 仓库外目录改名：`_tools` → `metatube-win`（扁平化）
+
+- 仓库外工具目录改名并扁平化，exe、`panel.json`、`data/` 与 `build-win.sh`、`_subrule/`、
+  `compare_bundle.py` 现在同层位于 `C:/Script/metatube/metatube-win/`；
+  `AGENTS.md` 里测试命令的旧 `_tools/...` 路径一律按新路径理解（历史条目不改写）。
+- 本仓库只改 `AGENTS.md`（目录布局 + `compare_bundle.py` / `_subrule` 的路径）。
+- 影响：插件侧无代码改动，`compare_bundle.py` 用法不变。
+- 详见服务端仓库 `AGENT_LOG.md` 同日条目。
