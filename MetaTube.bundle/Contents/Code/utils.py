@@ -599,12 +599,21 @@ def pick_fallback_candidates(results, provider, number, limit=4):
 
 
 def keep_richer_text(new, old):
-    """Never let a sparse source shrink a field: empty loses, halved length loses."""
+    """Never let a sparse source shrink a field: empty loses, halved length loses.
+
+    The one exception is a polluted ``old``: a summary saved by an engine
+    character-loop is always longer than any honest text, so the richer rule
+    would pin the garbage forever. A repeating CJK run in ``old`` overrides
+    the comparison and lets the new text through.
+    """
     new_text = to_text(new).strip()
     old_text = to_text(old).strip()
     if not new_text:
         return old_text
     if old_text and len(new_text) * 2 < len(old_text):
+        if translation_loop_char(old_text):
+            # Polluted values are always longer than honest text; discard.
+            return new_text
         return old_text
     return new_text
 
