@@ -372,12 +372,17 @@ class MetaTubeAgent(Agent.Movies):
         # A healthy but sparse source must not shrink this item: a provider that
         # just died usually carried more text than the one we fell back to.
         # Compare against the last Chinese write and keep the fuller side.
+        # With translation off the user accepts the original text, so the
+        # remembered Chinese summary must not overwrite it. Actors are
+        # language-neutral and keep their protection.
         saved = None
+        translate_on = Prefs[KEY_TRANSLATION_MODE] != TRANSLATION_MODE_DISABLED
         try:
             saved = (mm_get(utils.normalize_number(m.number))
                      or mm_get(number))
             if saved:
-                m.summary = utils.keep_richer_text(m.summary, saved.get('s'))
+                if translate_on:
+                    m.summary = utils.keep_richer_text(m.summary, saved.get('s'))
                 m.actors = utils.keep_richer_list(m.actors, saved.get('a'))
         except Exception as e:
             Log.Warn('Memory merge failed for {id}: {error}'
@@ -404,7 +409,10 @@ class MetaTubeAgent(Agent.Movies):
         # Basic Metadata
         # A title that still carries kana means every engine failed; the last
         # Chinese write is better than showing the provider's Japanese text.
-        if saved and utils.genre_needs_translation(utils.to_text(metadata.title)):
+        # Skipped when translation is off: a kana title is then the user's
+        # choice, not an engine failure.
+        if (saved and translate_on
+                and utils.genre_needs_translation(utils.to_text(metadata.title))):
             Log.Info('Title kept from memory for {number}'.format(number=number))
             metadata.title = saved.get('t') or metadata.title
         metadata.summary = m.summary
