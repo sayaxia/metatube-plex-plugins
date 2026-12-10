@@ -306,3 +306,16 @@
 - 本仓库只改 `AGENTS.md`（目录布局 + `compare_bundle.py` / `_subrule` 的路径）。
 - 影响：插件侧无代码改动，`compare_bundle.py` 用法不变。
 - 详见服务端仓库 `AGENT_LOG.md` 同日条目。
+
+## 2026-12-10 22:56 · WorkBuddy · DeepL 字符循环污染 + 质量门循环检测
+
+- 根因：DVAJ-737 标题「弄りこねくり」被 DeepL 译成 弄×100+，同引擎在 CJOD-456（加×62）、
+  MIDV-502（啊×58）、IPZZ-916（啊×80）summary 里同样循环；脏译文写进两个记忆库后被
+  零成本复用/恢复，与引擎设置无关。引擎实测：DeepL 403、Baidu nmt 52003、googlefree 可用。
+- 记忆库清理：translation_memory 677→673、metadata_memory 357→353（备份在服务端仓 temp/）；
+  DASS-913（—×48）/KKBW-020（·×37）是标点分隔线，保留。
+- 代码：`utils.looks_translated` 加 CJK 单字循环检测（≥20 判脏，标点豁免）；
+  `translator.mm_get` 对 t/s 过同一门禁（脏则 pop 自愈）。自测 7/7 PASS（呻吟 12 连、
+  分隔线不误伤）。提交 `9f1bd6e`。
+- 部署：NAS 覆盖 `utils.py`/`translator.py`（备份 `.bak.20261210_2302`），md5 一致。
+  与 `42e3f13` 一并待重启 Plex 生效。
