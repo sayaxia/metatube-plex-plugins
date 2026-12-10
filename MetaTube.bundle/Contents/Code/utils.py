@@ -721,7 +721,10 @@ def filter_prefixed(table, prefix):
     """Return the entries of ``table`` that belong to ``prefix``, unprefixed.
 
     Used for the shared fallback parameter table, which stores per-engine
-    credentials as ``baidu.appid=...`` / ``deepl.auth_key=...``.
+    credentials as ``deepl.deepl-api-key=...`` / ``baidu.baidu-app-id=...``.
+    What remains after the prefix is the field name the server decodes, so
+    it must be the engine's own json tag - the server ignores unknown keys
+    and would then call the engine without any credential.
     """
     if not table or not prefix:
         return {}

@@ -469,6 +469,38 @@ def follow_up_engines(primary):
     return names
 
 
+# Field names the server actually decodes, per engine. The fallback table is
+# documented with the engine's own json tag; these aliases map the friendlier
+# spellings people tend to use onto it, so a mistyped entry still works
+# instead of turning into an unauthenticated request.
+ENGINE_PARAM_ALIASES = {
+    'baidu': {'appid': 'baidu-app-id', 'app_id': 'baidu-app-id',
+              'key': 'baidu-app-key', 'app_key': 'baidu-app-key',
+              'appkey': 'baidu-app-key'},
+    'baiduai': {'appid': 'baidu-app-id', 'app_id': 'baidu-app-id',
+                'key': 'baidu-app-key', 'app_key': 'baidu-app-key',
+                'appkey': 'baidu-app-key'},
+    'deepl': {'auth_key': 'deepl-api-key', 'auth-key': 'deepl-api-key',
+              'api_key': 'deepl-api-key', 'apikey': 'deepl-api-key',
+              'api-key': 'deepl-api-key'},
+    'google': {'api_key': 'google-api-key', 'apikey': 'google-api-key',
+               'api-key': 'google-api-key'},
+    'openai': {'api_key': 'openai-api-key', 'apikey': 'openai-api-key',
+               'api-key': 'openai-api-key'},
+}
+
+
+def canonical_engine_params(engine, params):
+    """Rename alias fields to the names the server decodes."""
+    aliases = ENGINE_PARAM_ALIASES.get((engine or '').strip().lower())
+    if not aliases:
+        return params
+    out = {}
+    for key, value in params.items():
+        out[aliases.get(key.lower(), key)] = value
+    return out
+
+
 def engine_parameters(engine, primary, primary_params):
     """Credentials for ``engine``: the main table for the primary engine, the
     shared prefixed table for every follow-up engine."""
@@ -478,7 +510,7 @@ def engine_parameters(engine, primary, primary_params):
         pref_or(KEY_TRANSLATION_FALLBACK_PARAMETERS, '') or '', origin_key=True)
     params = utils.filter_prefixed(table, engine)
     if params:
-        return params
+        return canonical_engine_params(engine, params)
     # BaiduAI (AIT) and the classic Baidu API are two pools on one account and
     # share the same appid/key pair, so BaiduAI -> Baidu works without
     # duplicating credentials in the fallback table.

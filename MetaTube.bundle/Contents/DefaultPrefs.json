@@ -209,7 +209,7 @@
   },
   {
     "id": "translation_fallback_parameters",
-    "label": "Fallback engine parameters (engine prefixed, e.g. baidu.appid=..,baidu.key=..,deepl.auth_key=..)",
+    "label": "Fallback engine parameters (engine prefixed, e.g. deepl.deepl-api-key=..,baidu.baidu-app-id=..,baidu.baidu-app-key=..)",
     "type": "text",
     "default": ""
   },
