@@ -460,13 +460,53 @@ def llm_allowed(text, field, primary_engine, primary_model):
 
 
 def follow_up_engines(primary):
-    """Engines to try after ``primary`` fails, in the configured order."""
-    raw = pref_or(KEY_TRANSLATION_FALLBACK_ENGINES, 'Baidu,DeepL') or ''
+    """Engines to try after ``primary`` fails, in the configured order.
+
+    ``GoogleFree`` leads the default order: it is Google Translate's free web
+    endpoint, so it has no credential to expire or quota to exhaust, and
+    unlike the Baidu pair it does not collapse long onomatopoeia into one
+    repeated character. It is still behind the same quality gate, so a
+    blocked or rate-limited endpoint just hands over to the next engine.
+    """
+    raw = pref_or(KEY_TRANSLATION_FALLBACK_ENGINES, 'GoogleFree,DeepL,Baidu') or ''
     names = []
     for name in utils.split_words(raw):
+        name = canonical_engine_name(name)
         if name.lower() != (primary or '').lower():
             names.append(name)
     return names
+
+
+# Engines that translate without any credential. The server's Google Free
+# engine talks to the public endpoint, so it needs neither an API key nor an
+# account - which makes it the one fallback that stays available when every
+# other engine has run out of quota or refuses the request.
+CREDENTIAL_FREE_ENGINES = ('googlefree',)
+
+# The engine names the server knows, keyed by their alphanumerics only. The
+# server matches them case-insensitively, but the fallback list is typed by
+# hand, so "Google Free" or "googlefree" would otherwise miss the engine and
+# fail the request instead of translating anything.
+ENGINE_CANONICAL_NAMES = {
+    'baidu': 'Baidu',
+    'baiduai': 'BaiduAI',
+    'deepl': 'DeepL',
+    'google': 'Google',
+    'googlefree': 'GoogleFree',
+    'openai': 'OpenAI',
+}
+
+
+def canonical_engine_name(name):
+    """Canonical spelling of an engine name, as the server knows it."""
+    key = ''.join(ch for ch in (name or '').lower() if ch.isalnum())
+    return ENGINE_CANONICAL_NAMES.get(key, name)
+
+
+def is_credential_free(engine):
+    """True when the engine needs no credentials at all."""
+    key = ''.join(ch for ch in (engine or '').lower() if ch.isalnum())
+    return key in CREDENTIAL_FREE_ENGINES
 
 
 # Field names the server actually decodes, per engine. The fallback table is
@@ -503,7 +543,15 @@ def canonical_engine_params(engine, params):
 
 def engine_parameters(engine, primary, primary_params):
     """Credentials for ``engine``: the main table for the primary engine, the
-    shared prefixed table for every follow-up engine."""
+    shared prefixed table for every follow-up engine.
+
+    A credential-free engine always gets an empty dict. The main table still
+    holds the primary engine's keys, and sending them to an engine that
+    authenticates by nothing but its public endpoint would only put unknown
+    parameters on the request.
+    """
+    if is_credential_free(engine):
+        return {}
     if primary and engine.lower() == primary.lower():
         return dict(primary_params)
     table = utils.parse_table(

@@ -203,13 +203,13 @@
   },
   {
     "id": "translation_fallback_engines",
-    "label": "Translation fallback engines (comma separated, tried in order after the main engine fails)",
+    "label": "Translation fallback engines (comma separated, tried in order after the main engine fails; GoogleFree needs no credentials)",
     "type": "text",
-    "default": "Baidu,DeepL"
+    "default": "GoogleFree,DeepL,Baidu"
   },
   {
     "id": "translation_fallback_parameters",
-    "label": "Fallback engine parameters (engine prefixed, e.g. deepl.deepl-api-key=..,baidu.baidu-app-id=..,baidu.baidu-app-key=..)",
+    "label": "Fallback engine parameters (engine prefixed, e.g. deepl.deepl-api-key=..,baidu.baidu-app-id=..,baidu.baidu-app-key=..; GoogleFree needs none)",
     "type": "text",
     "default": ""
   },

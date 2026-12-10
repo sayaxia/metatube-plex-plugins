@@ -341,3 +341,32 @@
   主表=百度凭据、兜底表=DeepL 凭据。**教训：改线上 DefaultPrefs.json 前先备份并记录当前
   全部偏好值，重载后逐项核对恢复。**
 - 顺带：FLAV-378 最终库内 title/summary 均 CLEAN。
+
+## 2026-12-11 00:45 · WorkBuddy · GoogleFree 作为免凭据兜底引擎
+
+- 背景：用户指出 Google 免费端点不需要 API key，只依赖网络可达，问能否作为一道兜底。
+- 实测：
+  - 服务端本身已内置 `translate/googlefree`（`route/translate.go` 注册，`translateconfig.go`
+    对 `googlefree` 判 `ready=true`，不需要任何字段）。
+  - NAS 直连 `translate.googleapis.com` 返回 200；`/v1/translate?engine=googlefree` 单条与
+    `/v1/translate/batch` 均返回正确译文。
+  - 生产样本（393 字长拟声词）：0.6s 返回 346 字，**无字符循环**；同一文本 BaiduAI 吐
+    「波×175」被门禁拒。
+  - 真实链路 2/2 PASS：`OpenAI(403 地区不支持) → GoogleFree` 干净；`BaiduAI(波×175 被拒)
+    → GoogleFree` 干净。
+- 代码：
+  - `translator.ENGINE_CANONICAL_NAMES` / `canonical_engine_name()`：手写引擎名（`google free`
+    / `GOOGLE-FREE`）规范成 server 认的 `GoogleFree`。
+  - `CREDENTIAL_FREE_ENGINES` / `is_credential_free()`：免凭据引擎集合（目前仅 googlefree）。
+  - `engine_parameters()` 对免凭据引擎**直接返回空 dict**，避免把主表里百度凭据当未知参数
+    发给 Google（否则会污染请求）。
+  - 默认兜底顺序改为 `GoogleFree,DeepL,Baidu`。
+  - `DefaultPrefs.json` 标签注明 GoogleFree 无需凭据，默认值同步。
+  - `scripts/check_translate_fallback.py` self-test 扩到 13 用例（含 4 种写法规范化、
+    免凭据引擎不继承主表凭据）。
+- 验证：`--self-test` 13/13 PASS；`py_compile` OK；`DefaultPrefs.json` JSON 合法。
+- 部署：NAS 覆盖 `translator.py`（备份 `.bak.20261211_004435`），CRLF 保留、sha1 一致；
+  线上偏好 `translation_fallback_engines` 改为 `GoogleFree,DeepL,Baidu`（备份同名 stamp），
+  **未改线上 DefaultPrefs.json**（避免偏好重置事故重演）。Plex 00:45:12 重启插件，无 Traceback。
+- 待办/风险：Google 免费端点是公共接口，高频调用可能被限流/地区封锁；失败会抛异常并自动
+  继续下一个引擎，链条不受影响。未做线上实刷验证（全库当前 dirty=0，实刷只会白烧额度）。

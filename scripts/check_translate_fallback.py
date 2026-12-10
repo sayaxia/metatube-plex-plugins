@@ -114,6 +114,7 @@ def self_test():
         ('DeepL', {'deepl-api-key': 'SECRET'}),
         ('Baidu', {'baidu-app-id': 'ID'}),
         ('Google', {}),
+        ('GoogleFree', {}),
     ]
     fails = 0
     for engine, expect in cases:
@@ -155,6 +156,23 @@ def self_test():
     good = got == {'baidu-app-id': 'ID', 'baidu-app-key': 'KEY'}
     fails += 0 if good else 1
     print(('PASS' if good else 'FAIL'), 'baidu aliases map to baidu-app-* -> %s' % got)
+
+    # GoogleFree authenticates by nothing but its public endpoint. Any
+    # hand-typed spelling must still reach the server's own name, and the
+    # engine must never inherit the primary engine's credentials - the server
+    # would only see unknown parameters.
+    for typed in ('GoogleFree', 'googlefree', 'google free', 'GOOGLE-FREE'):
+        got = translator.canonical_engine_name(typed)
+        good = got == 'GoogleFree' and translator.is_credential_free(typed)
+        fails += 0 if good else 1
+        print(('PASS' if good else 'FAIL'),
+              'canonical_engine_name(%r) -> %r' % (typed, got))
+
+    got = translator.engine_parameters('GoogleFree', 'BaiduAI', primary_params)
+    good = got == {}
+    fails += 0 if good else 1
+    print(('PASS' if good else 'FAIL'),
+          'credential-free engine gets no params -> %r' % got)
 
     print('fails:', fails)
     return 1 if fails else 0
