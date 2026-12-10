@@ -319,3 +319,25 @@
   分隔线不误伤）。提交 `9f1bd6e`。
 - 部署：NAS 覆盖 `utils.py`/`translator.py`（备份 `.bak.20261210_2302`），md5 一致。
   与 `42e3f13` 一并待重启 Plex 生效。
+
+## 2026-12-11 00:05 · WorkBuddy · 兜底引擎独立凭据（DeepL key 填哪里）
+
+- 根因：插件有两张凭据表——主引擎读无前缀的 `translation_engine_parameters`，兜底引擎读
+  带前缀的 `translation_fallback_parameters`。剥前缀后剩下的必须��� server 解码的字段名
+  （引擎 json tag：`deepl-api-key` / `baidu-app-id`），而 DefaultPrefs 标签给的示例是
+  `deepl.auth_key` / `baidu.appid`——server 认不出，IgnoreUnknownKeys 直接丢弃 → 引擎裸奔
+  → DeepL 403（key 明明在表里）。实测：有效 key + `deepl-api-key` → 200；`auth_key`/`apikey`
+  → 403。
+- 修复：① DefaultPrefs 标签改为真实字段名；② `translator.canonical_engine_params()` 把别名
+  （auth_key/appid/key/api_key…）映射到 json tag，旧写法继续可用；③ 新增
+  `scripts/check_translate_fallback.py`（self-test 7 用例 + live 模式跑真实 translator）。
+- 实测（live 2/2 PASS）：同一条 393 字原文 → BaiduAI/Baidu 均吐「波×175」被门禁拒 →
+  DeepL 接住，输出 321/326 字全干净。DeepL free 端点偶发 EOF，重试即恢复。
+- 线上：兜底参数已写入 `deepl.deepl-api-key=…:fx`，兜底链顺序调为 `DeepL,Baidu`
+  （百度系两引擎吐同样的脏译文，DeepL 排前面才是真兜底）。
+- ⚠️ 事故：改 DefaultPrefs.json 触发 Plex 重载插件，**偏好被重置为默认值**（mode/engine/
+  参数表全空，api_server 回到不可达的 api.metatube.internal → provider 全失败）。已全部
+  手动恢复：api_server=http://192.168.100.222:8080、mode=5、engine=5(BaiduAI)、
+  主表=百度凭据、兜底表=DeepL 凭据。**教训：改线上 DefaultPrefs.json 前先备份并记录当前
+  全部偏好值，重载后逐项核对恢复。**
+- 顺带：FLAV-378 最终库内 title/summary 均 CLEAN。
