@@ -327,6 +327,22 @@ def mm_get(number):
             MM['data'].pop(number, None)
             mm_save()
             return None
+    for field in ('t', 's'):
+        value = entry.get(field)
+        if not value:
+            # An empty summary is normal; only stored text is judged.
+            continue
+        ok, reason = utils.looks_translated(value)
+        if not ok:
+            # Engine character-loops and other pollution must not replay
+            # from the memory: drop the entry so the next refresh
+            # re-translates instead of restoring the bad text.
+            Log.Warn('Metadata memory entry rejected for {number} ({field}): '
+                     '{reason}'.format(number=number, field=field,
+                                       reason=reason))
+            MM['data'].pop(number, None)
+            mm_save()
+            return None
     return entry
 
 

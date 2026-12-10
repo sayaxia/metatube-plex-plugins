@@ -482,6 +482,18 @@ KANA_RANGES = KANA_TEXT_RANGES
 HANGUL_RANGE = (0xAC00, 0xD7AF)
 CJK_RANGES = ((0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF))
 
+# A single CJK character repeated in a long run is an engine degradation
+# (character-loop), not prose. Seen in production (2026-12): DeepL turned
+# 「弄りこねくり」 in DVAJ-737's title into 100+ copies of 弄, and the same
+# engine looped 加 and 啊 inside summaries. Real prose never repeats one han
+# character 20+ times, moaning runs in official summaries stay far shorter,
+# and separator runs (———, ・・・) are punctuation and deliberately not
+# counted - only CJK ideographs trip this gate.
+TRANSLATION_LOOP_RUN = 20
+# ``\1{19,}`` = the first occurrence plus TRANSLATION_LOOP_RUN - 1 repeats.
+CJK_LOOP_PATTERN = re.compile(
+    u'([\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF])\\1{19,}')
+
 TRANSLATION_POLLUTION_MARKERS = (
     u'您的位置', u'知道爆料馆', u'点击进入', u'更多知识', u'百度百科',
     u'版权所有', u'返回首页', u'相关推荐',
@@ -627,6 +639,18 @@ def genre_needs_translation(text):
     return charset_ratio(text, GENRE_KANA_RANGES) > 0.0
 
 
+def translation_loop_char(text):
+    """Return ``(char, run)`` when one CJK character repeats too long to be
+    prose (a translation engine character-loop), else ``None``."""
+    text = to_text(text)
+    if not text:
+        return None
+    match = CJK_LOOP_PATTERN.search(text)
+    if not match:
+        return None
+    return match.group(1), len(match.group(0))
+
+
 def looks_translated(text, source=None, target=None):
     """Judge whether ``text`` is a usable translation of ``source``.
 
@@ -650,6 +674,10 @@ def looks_translated(text, source=None, target=None):
     for marker in TRANSLATION_POLLUTION_MARKERS:
         if marker in text:
             return False, 'polluted ({0})'.format(marker)
+
+    loop = translation_loop_char(text)
+    if loop:
+        return False, 'repeated char ({0} x{1})'.format(loop[0], loop[1])
 
     if source:
         if text.strip() == source.strip():
