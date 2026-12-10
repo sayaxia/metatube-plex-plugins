@@ -323,7 +323,7 @@
 ## 2026-12-11 00:05 · WorkBuddy · 兜底引擎独立凭据（DeepL key 填哪里）
 
 - 根因：插件有两张凭据表——主引擎读无前缀的 `translation_engine_parameters`，兜底引擎读
-  带前缀的 `translation_fallback_parameters`。剥前缀后剩下的必须��� server 解码的字段名
+  带前缀的 `translation_fallback_parameters`。剥前缀后剩下的必须是 server 解码的字段名
   （引擎 json tag：`deepl-api-key` / `baidu-app-id`），而 DefaultPrefs 标签给的示例是
   `deepl.auth_key` / `baidu.appid`——server 认不出，IgnoreUnknownKeys 直接丢弃 → 引擎裸奔
   → DeepL 403（key 明明在表里）。实测：有效 key + `deepl-api-key` → 200；`auth_key`/`apikey`
