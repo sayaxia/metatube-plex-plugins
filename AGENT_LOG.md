@@ -370,3 +370,44 @@
   **未改线上 DefaultPrefs.json**（避免偏好重置事故重演）。Plex 00:45:12 重启插件，无 Traceback。
 - 待办/风险：Google 免费端点是公共接口，高频调用可能被限流/地区封锁；失败会抛异常并自动
   继续下一个引擎，链条不受影响。未做线上实刷验证（全库当前 dirty=0，实刷只会白烧额度）。
+
+## 2026-12-13 11:55 · WorkBuddy · 事故：生成器迭代字串打崩 update，40 条元数据整批丢失
+
+- **现象**（用户报「今天 40 个文件，有的兜底元数据、有的日文元数据、有的没抓到元数据」）：
+  section 25 今日新增 37 条，三种形态并存：
+  1. `title` 直接是 `FANZA:dpmi00080` / `AVBASE:fitch%3AJUFD-163` 这类 `provider:id`，
+     summary / studio / actors / genres 全空，只有 year、duration、封面（= 完全没写进去）；
+  2. 日文 title + 日文 summary 写进去了，其余字段缺（崩在中途）；
+  3. 中文 title（翻译记忆库命中的那部分）。
+- **定位**（证据链，不在插件侧猜）：
+  - 服务端 `:8080/v1/status` = `v4.1.2-02bcec36`，`proxy_active:false`（NAS 直连可达 DMM，
+    非缺失代理导致）；实搜 `SSNI-497` / `ABW-340` / `DPMI-080` 均多源返回，**server 无异常**。
+  - `PMS Plugin Logs/com.plexapp.agents.metatube.log`：44 条 `CRITICAL (agentkit:1095)`，
+    **全部落在 2026-12-13**，其中 43 条是同一条异常：
+    `translator.py:502 in canonical_engine_name` → `sandbox.py:107 _getiter_` →
+    `AttributeError: 'str' object has no attribute '__iter__'`。
+  - 崩溃点在 `update()` 链路上（`__init__.py:501` → `translate_movie_info:166` →
+    `translator.py:657 translate_text` → `follow_up_engines:474`），翻译一动就抛，
+    Plex 按既有规则回退首次刮削值，于是 title/summary/actors 大面积丢失。
+- **根因**：`d353f26`（2026-12-11，GoogleFree 兜底）把
+  `canonical_engine_name` / `is_credential_free` 写成
+  `''.join(ch for ch in (name or '').lower() if ch.isalnum())` —— 正是 AGENTS.md §8
+  已经明令禁止的「`for` 迭代字符串」。RestrictedPython 把 `for` 编译成 `x.__iter__()`，
+  py2 `unicode` 无 `__iter__`，必崩。12-11 部署时「全库 dirty=0、没实刷」，所以一直没暴露。
+- **修复**：
+  - `utils.alnum_key()` 新增统一实现：`re.sub(u'[^0-9a-z]', u'', to_text(text).lower())`，
+    C 层执行、不经过 sandbox 迭代钩子；`translator.py` 两个函数改为调用它。
+  - `scripts/check_translate_fallback.py` 新增 `sandbox_risky_loops()`：AST 扫描 Code 目录，
+    报 `for` / 推导式里**已确定是字符串**的 iter 表达式。反向验证：对 `d353f26` 的旧文件
+    准确报出 `translator.py:502`、`:508` 两处；修复后 0 命中。--self-test 14/14 PASS。
+- **部署**：覆盖 `utils.py`、`translator.py`（备份 `.bak.20261213_1155`，md5 双向核对一致），
+  `POST /:/plugins/com.plexapp.agents.metatube/restart` 返回 200。
+  ⚠️ 中间踩到「改了文件但没重启」：traceback 里连源码行都显示成新代码，执行却是旧字节码，
+  白折腾一轮；结论写进 AGENTS.md §6 步骤 3。
+- **验证**（单条实刷 rk 44386 `FANZA:dpmi00080`）：
+  - 修前：`CRITICAL` + `title=FANZA:dpmi00080`、summary/actors/genres 全空。
+  - 修后：日志无 CRITICAL，`BaiduAI model type: nmt` 逐条翻译跑完（title/summary/genres/
+    reviews/poster/trailer 全绿）；Plex 条目变为
+    `title=DPMI-080 潘斯特妄想脚水端麻美`、summary 中文、8 个中文 genre、actor 水端あさみ。
+- **遗留**：今日其余 36 条仍是坏状态，需要重新刷新（会走 BaiduAI nmt + Reviews，
+  消耗翻译额度，按既有铁律**先确认额度再批量刷**）。本轮**未推送**，等用户确认。

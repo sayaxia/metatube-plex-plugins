@@ -499,14 +499,12 @@ ENGINE_CANONICAL_NAMES = {
 
 def canonical_engine_name(name):
     """Canonical spelling of an engine name, as the server knows it."""
-    key = ''.join(ch for ch in (name or '').lower() if ch.isalnum())
-    return ENGINE_CANONICAL_NAMES.get(key, name)
+    return ENGINE_CANONICAL_NAMES.get(utils.alnum_key(name), name)
 
 
 def is_credential_free(engine):
     """True when the engine needs no credentials at all."""
-    key = ''.join(ch for ch in (engine or '').lower() if ch.isalnum())
-    return key in CREDENTIAL_FREE_ENGINES
+    return utils.alnum_key(engine) in CREDENTIAL_FREE_ENGINES
 
 
 # Field names the server actually decodes, per engine. The fallback table is

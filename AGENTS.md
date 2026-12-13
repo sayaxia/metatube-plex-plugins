@@ -167,7 +167,11 @@ python C:/Script/metatube/metatube-win/compare_bundle.py
    （历史备份命名示例：`translator.py.bak.20261112_2355`）。
 2. 复制新文件过去（只覆盖改动的文件，不要整个目录 rsync 覆盖，避免带上 `__pycache__`）。
 3. **重启 Plex 插件**才生效：改 `DefaultPrefs.json` 的枚举/新增偏好项必须重启 Plex 进程，
-   只 reload 插件不够。
+   只 reload 插件不够。只改 `Code/*.py` 时可用插件级重启代替：
+   `POST http://<nas>:32400/:/plugins/com.plexapp.agents.metatube/restart?X-Plex-Token=<token>`
+   （返回 200 即生效，耗时 5-10s；`/reload`、`/enable`、`/disable` 都是 404，别试）。
+   **不重启就会假成功**：文件已换、日志 traceback 里显示的也是新源码行，但执行的是旧字节码，
+   崩溃照旧——2026-12-13 排查时就因为这个多绕了一轮。
 4. 验证：Plex 日志里搜 `MetaTube`，确认没有 `Exception starting plug-in`；偏好界面能看到新开关；
    拿一个条目手动刷新，确认标题/简介是中文。
 
@@ -229,8 +233,16 @@ python C:/Script/metatube/metatube-win/compare_bundle.py
   `unicode` 没有 `__iter__`（`str` 有），所以 `for ch in text` 在插件里必崩
   `AttributeError: 'unicode' object has no attribute '__iter__'`。
   2026-11-17 线上就是被这个打崩的（`utils.charset_ratio`），`py_compile` 和普通 CPython 单测都查不出。
-  要遍历文本一律用 `for i in range(len(text)): ch = text[i]`。
-  `_subrule/test_translation_rule.py` 里有 `Py2Unicode` 替身（`__iter__` 直接抛错）专门拦这种写法。
+  遍历文本一律用 `for i in range(len(text)): ch = text[i]`；要"按字符过滤"更省事的是
+  `re.sub(u'[^0-9a-z]', u'', text.lower())`（`re.sub` 在 C 层跑，不经过 sandbox 的迭代钩子）。
+  生成器表达式同理：`''.join(ch for ch in text if ...)` 一样必崩。
+  **2026-12-13 第二次复发**：`d353f26` 引入的 `canonical_engine_name` / `is_credential_free`
+  又写成生成器，落到 `translate_text` 的每一步，44 次 update 全挂在
+  `translator.py:502` → `sandbox.py:107`，表现是元数据整批写不进去（title 退成 `FANZA:dpmi00080`
+  这种 `provider:id`、summary/actors 全空）。回归拦在
+  `scripts/check_translate_fallback.py --self-test` 的 `sandbox_risky_loops()`：
+  它对 Code 目录做 AST 扫描，报 `for`/推导式里"已经确定是字符串"的 iter 表达式，
+  反向验证时对 `d353f26` 的原始代码能准确报出 502、508 两行。
 - **Plex 设置面板是静态表单，字段之间不联动**：`translation_engine` 改的只是那一项（在
   `Plug-in Support/Preferences/com.plexapp.agents.metatube.xml` 里存成**下标**，如 `5` = `BaiduAI`、
   `translation_mode` 的 `4` = `Title and Summary`），**不会**改写下面的 `translation_engine_parameters`。

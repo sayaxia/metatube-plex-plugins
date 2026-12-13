@@ -29,6 +29,8 @@ Credentials are only read from the command line or the environment; nothing
 is stored in the repository.
 """
 import argparse
+import ast
+import io
 import os
 import re
 import sys
@@ -101,8 +103,71 @@ def install_plex_stubs(prefs):
     return prefs_kit.Prefs
 
 
+def sandbox_risky_loops(code_dir):
+    """Find loops that RestrictedPython cannot run over a string.
+
+    Plex compiles the bundle with RestrictedPython, which turns every ``for``
+    into ``_getiter_(x)`` = ``x.__iter__()``.  Python 2's ``unicode`` has no
+    ``__iter__`` (it iterates through the old ``__getitem__`` protocol), so
+    ``''.join(ch for ch in text.lower() if ch.isalnum())`` raises
+    ``AttributeError: 'str' object has no attribute '__iter__'`` inside Plex
+    while CPython 3 runs it happily.  That is exactly how
+    ``canonical_engine_name`` broke every metadata update on 2026-12-13.
+
+    Only expressions that clearly are strings are reported, so tuples,
+    ``range()`` and naming variables stay clean.
+    """
+    string_methods = set([
+        'lower', 'upper', 'strip', 'lstrip', 'rstrip', 'decode', 'encode',
+        'format', 'replace', 'join'])
+
+    def is_string_expr(node):
+        """True only when the expression itself evaluates to a string."""
+        if isinstance(node, ast.Constant):
+            return isinstance(node.value, str)
+        if isinstance(node, ast.BoolOp):
+            return any(is_string_expr(v) for v in node.values)
+        if isinstance(node, ast.IfExp):
+            return is_string_expr(node.body) or is_string_expr(node.orelse)
+        if isinstance(node, ast.Call) and \
+                isinstance(node.func, ast.Attribute) and \
+                node.func.attr in string_methods:
+            return True
+        return False
+
+    hits = []
+    for name in sorted(os.listdir(code_dir)):
+        if not name.endswith('.py'):
+            continue
+        path = os.path.join(code_dir, name)
+        tree = ast.parse(io.open(path, encoding='utf-8').read(), filename=path)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.For):
+                iters = [node.iter]
+            elif isinstance(node, (ast.GeneratorExp, ast.ListComp,
+                                   ast.SetComp)):
+                iters = [g.iter for g in node.generators]
+            else:
+                continue
+            for it in iters:
+                if is_string_expr(it):
+                    hits.append((name, node.lineno,
+                                 ast.dump(it)[:60]))
+    return hits
+
+
 def self_test():
     """Check the credential resolution without touching the network."""
+    # The sandbox check runs first: it is the one failure that kills every
+    # update and leaves the library full of 'PROVIDER:id' titles.
+    risky = sandbox_risky_loops(CODE)
+    fails = 0
+    good = not risky
+    fails += 0 if good else 1
+    print(('PASS' if good else 'FAIL'),
+          'no string iteration (RestrictedPython safe)%s'
+          % ('' if good else ' -> %s' % risky))
+
     install_plex_stubs({})
     sys.path.insert(0, CODE)
     import utils
@@ -116,7 +181,6 @@ def self_test():
         ('Google', {}),
         ('GoogleFree', {}),
     ]
-    fails = 0
     for engine, expect in cases:
         got = utils.filter_prefixed(table, engine)
         good = got == expect

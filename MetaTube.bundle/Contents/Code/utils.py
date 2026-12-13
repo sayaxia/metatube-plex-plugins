@@ -555,6 +555,23 @@ def to_text(value):
         return u'{0}'.format(value)
 
 
+def alnum_key(text):
+    """Lowercase ``text`` and keep only alphanumerics.
+
+    Used whenever a hand-typed engine name has to be matched against the
+    canonical spelling, e.g. 'Google Free' / 'googlefree' -> 'googlefree'.
+
+    Written with a regex on purpose.  RestrictedPython compiles every loop
+    into ``_getiter_(x)`` = ``x.__iter__()`` and py2 ``unicode`` does not
+    implement ``__iter__``, so any loop or generator over a string raises
+    ``AttributeError: 'str' object has no attribute '__iter__'`` inside Plex,
+    even when the loop runs over ``range(len(text))``.  ``re.sub`` runs in C
+    and never yields control to the sandbox iterator hook.  CPython 3 hides
+    the problem, which is why a local self-test alone cannot catch it.
+    """
+    return re.sub(u'[^0-9a-z]', u'', to_text(text).lower())
+
+
 def normalize_number(value):
     """把 provider 的 id 归一成可搜索的番号，例如 ipx259 -> IPX-259。
 
