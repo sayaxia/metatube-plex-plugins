@@ -199,6 +199,16 @@ python C:/Script/metatube/metatube-win/compare_bundle.py
   这就是三层保底存在的原因，不要简化掉 L1 校验。
 - **假名比例阈值**：日文标题里也有汉字，不能靠"有没有汉字"判断；当前规则是"含假名必翻"。
 - **角标依赖文件名**：角标由文件名后缀推导，改规则要同步 `test_badge_rule.py`。
+- **`enable_badges` 的 DefaultPrefs 默认值是 `false`，偏好一被重置角标就静默全关**（2026-12-13
+  事故：12-11 改 `DefaultPrefs.json` 触发重载重置，12-13 新入库 37 条全部只有原图封面）。
+  症状是"封面正常但没角标"，`Poster submitted` 的 URL 不带 `?badge=`，插件日志里
+  `Badge detected` 一条都没有，且不报错。排查：`grep -c "Badge detected" <plugin log>`，
+  为 0 就是偏好关了。修复：改 `Plug-in Support/Preferences/<agent>.xml` 的
+  `<enable_badges>false` → `true` 再 `POST /:/plugins/<id>/restart`（`PUT /:/plugins/<id>/prefs`
+  返回 404，只能改文件）；改完核对 `translation_engine` / `mode` / `api_server` 没被一起重置。
+  已入库的条目**必须重刷**才会提交带 `?badge=` 的新 URL（poster 容器 append-only，同 URL 不重下）；
+  若 Plex 早先缓存过该 URL 的无角标版本，切回该候选仍是原图，只能
+  `POST /library/metadata/<rk>/posters`（`Content-Type: image/jpeg`，body = 带角标原图）上传后选中。
 - **同番号双版目录**会让整目录改名 SKIP（重名冲突），属正确行为。
 - **多版本**：`C` / `UC` / `U` / `LTX` 大概率互斥，优先级 `LTX > UC > U > C > 无后缀`；
   判断冗余前先比码率，被删方码率更高要降级为"人工确认"。
