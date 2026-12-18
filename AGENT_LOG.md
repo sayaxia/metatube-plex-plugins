@@ -411,3 +411,16 @@
     `title=DPMI-080 潘斯特妄想脚水端麻美`、summary 中文、8 个中文 genre、actor 水端あさみ。
 - **遗留**：今日其余 36 条仍是坏状态，需要重新刷新（会走 BaiduAI nmt + Reviews，
   消耗翻译额度，按既有铁律**先确认额度再批量刷**）。本轮**未推送**，等用户确认。
+
+### 2026-12-18 · 合并上游 workflow 权限提交（本提交，已推 fork）
+
+- 合并上游 `d94b090`（`Set explicit token permissions on workflows (#48)`）。
+- 改动仅 `.github/workflows/release.yml` 与 `.github/workflows/stale.yml`。
+  `release.yml` 的 `contents: write` 在 fork 中已有，合并产生重复块，已删一份；
+  最终相对第一父提交只有 `stale.yml` 新增 `issues: write` / `pull-requests: write`。
+- 审核结论：不涉及插件代码、偏好或 Release 包内容，不影响 GoogleFree、翻译记忆、
+  角标等自定义功能；stale 机器人恢复对 Issue/PR 的写入能力。
+- 验证：`python -m py_compile MetaTube.bundle/Contents/Code/*.py` PASS；
+  `scripts/check_plex_sandbox.py` PASS（8 文件）；两个 workflow YAML 均可解析且各只有
+  一个 `permissions` 块。
+- 审核通过后已推 `fork/main`；未建 Release、未推上游。
